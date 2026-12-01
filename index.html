@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>图片压缩 · 不上传，直接在浏览器里压</title>
+<style>
+:root{
+  --bg:#F2F5F7; --surface:#FFFFFF; --ink:#1B2A3A; --muted:#5B6B7A;
+  --line:#CBD5DC; --accent:#0F7B6C; --accent-ink:#FFFFFF; --good:#0F7B6C;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#10181F; --surface:#18232D; --ink:#E7EEF3; --muted:#93A4B2;
+    --line:#2B3A47; --accent:#3CC5AE; --accent-ink:#0B1A17; --good:#3CC5AE;
+  }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  line-height:1.6; padding:24px 16px 56px;
+}
+main{max-width:720px;margin:0 auto}
+h1{font-size:1.6rem;margin:0 0 4px;letter-spacing:.01em}
+.sub{margin:0 0 20px;color:var(--muted)}
+.drop{
+  display:block; border:2px dashed var(--line); border-radius:14px;
+  background:var(--surface); padding:36px 16px; text-align:center; cursor:pointer;
+  transition:border-color .15s, background .15s;
+}
+.drop:hover,.drop.over,.drop:focus-within{border-color:var(--accent)}
+.drop strong{display:block;font-size:1.1rem}
+.drop span{color:var(--muted);font-size:.9rem}
+.drop input{position:absolute;opacity:0;width:1px;height:1px}
+.controls{
+  display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(200px,1fr));
+  margin:16px 0; padding:14px 16px; background:var(--surface);
+  border:1px solid var(--line); border-radius:12px;
+}
+.controls label{display:block;font-size:.9rem;color:var(--muted)}
+.controls b{color:var(--ink)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,input[type=number]{
+  width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px;
+  background:var(--bg); color:var(--ink); font:inherit;
+}
+.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0 8px;flex-wrap:wrap}
+.total{color:var(--muted);font-size:.95rem}
+.total b{color:var(--good)}
+button,.dl{
+  font:inherit; cursor:pointer; border-radius:8px; padding:8px 14px;
+  border:1px solid var(--accent); background:var(--accent); color:var(--accent-ink);
+  text-decoration:none; display:inline-block;
+}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.4;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+li{
+  display:grid; grid-template-columns:64px 1fr auto; gap:12px; align-items:center;
+  background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px;
+}
+li img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:var(--bg)}
+.name{font-weight:600;word-break:break-all}
+.meta{color:var(--muted);font-size:.88rem}
+.meta .save{color:var(--good);font-weight:600}
+.empty{color:var(--muted);text-align:center;padding:24px 0}
+footer{margin-top:28px;color:var(--muted);font-size:.85rem}
+@media (max-width:480px){
+  li{grid-template-columns:52px 1fr}
+  li img{width:52px;height:52px}
+  li .dl{grid-column:1 / -1;text-align:center}
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>图片压缩</h1>
+  <p class="sub">图片只在你的浏览器里处理，不会上传到任何服务器。</p>
+
+  <label class="drop" id="drop">
+    <input type="file" id="file" accept="image/*" multiple>
+    <strong>点击选择图片，或把图片拖到这里</strong>
+    <span>支持 JPG、PNG、WebP，可一次选多张</span>
+  </label>
+
+  <section class="controls" aria-label="压缩设置">
+    <div>
+      <label for="q">画质：<b id="qv">75</b>%</label>
+      <input type="range" id="q" min="20" max="95" value="75">
+    </div>
+    <div>
+      <label for="fmt">输出格式</label>
+      <select id="fmt">
+        <option value="image/jpeg">JPEG（兼容性最好）</option>
+        <option value="image/webp">WebP（体积更小）</option>
+      </select>
+    </div>
+    <div>
+      <label for="mw">最大宽度（像素，留空不缩放）</label>
+      <input type="number" id="mw" min="100" max="10000" placeholder="例如 1920">
+    </div>
+  </section>
+
+  <div class="bar">
+    <div class="total" id="total">还没有图片</div>
+    <button class="ghost" id="all" disabled>全部下载</button>
+  </div>
+
+  <ul id="list"><li class="empty" style="display:block">选择图片后，结果会显示在这里。</li></ul>
+
+  <footer>修改画质或格式后，结果会自动重新计算。</footer>
+</main>
+
+<script>
+(function(){
+  var $ = function(id){ return document.getElementById(id); };
+  var drop = $("drop"), fileInput = $("file"), list = $("list");
+  var q = $("q"), qv = $("qv"), fmt = $("fmt"), mw = $("mw");
+  var totalEl = $("total"), allBtn = $("all");
+  var items = [];      // { file, url, blob, outName }
+  var runId = 0;
+
+  function fmtSize(n){
+    if (n < 1024) return n + " B";
+    if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+    return (n / 1048576).toFixed(2) + " MB";
+  }
+
+  function loadImage(file){
+    return new Promise(function(resolve, reject){
+      var fr = new FileReader();
+      fr.onerror = function(){ reject(new Error("读取失败")); };
+      fr.onload = function(){
+        var img = new Image();
+        img.onload = function(){ resolve({ img: img, w: img.naturalWidth, h: img.naturalHeight }); };
+        img.onerror = function(){ reject(new Error("无法解码")); };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function compress(file){
+    return loadImage(file).then(function(r){
+      var img = r.img, w = r.w, h = r.h;
+      var max = parseInt(mw.value, 10);
+      if (max && w > max){ h = Math.round(h * max / w); w = max; }
+      var c = document.createElement("canvas");
+      c.width = w; c.height = h;
+      var ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff";            // 透明 PNG 转 JPEG 时垫白底
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      var s = 128 / Math.max(w, h), tw = Math.max(1, Math.round(w * s)), th = Math.max(1, Math.round(h * s));
+      var t = document.createElement("canvas");
+      t.width = tw; t.height = th;
+      t.getContext("2d").drawImage(c, 0, 0, tw, th);
+      var thumb = t.toDataURL("image/jpeg", 0.7);
+      return new Promise(function(resolve, reject){
+        c.toBlob(function(blob){
+          if (blob) resolve({ blob: blob, preview: thumb });
+          else reject(new Error("压缩失败"));
+        }, fmt.value, q.value / 100);
+      });
+    });
+  }
+
+  function outName(name){
+    var ext = fmt.value === "image/webp" ? ".webp" : ".jpg";
+    return name.replace(/\.[^.]+$/, "") + "-min" + ext;
+  }
+
+  function render(){
+    list.innerHTML = "";
+    if (!items.length){
+      list.innerHTML = '<li class="empty" style="display:block">选择图片后，结果会显示在这里。</li>';
+      totalEl.textContent = "还没有图片";
+      allBtn.disabled = true;
+      return;
+    }
+    var before = 0, after = 0;
+    items.forEach(function(it){
+      var useOriginal = it.blob && it.blob.size >= it.file.size && it.file.type === fmt.value;
+      var finalBlob = useOriginal ? it.file : it.blob;
+      it.final = finalBlob;
+      before += it.file.size;
+      after += finalBlob ? finalBlob.size : it.file.size;
+
+      var li = document.createElement("li");
+      var im = document.createElement("img");
+      if (it.preview) im.src = it.preview; im.alt = "";
+      var box = document.createElement("div");
+      var nm = document.createElement("div");
+      nm.className = "name"; nm.textContent = it.file.name;
+      var mt = document.createElement("div");
+      mt.className = "meta";
+      if (!finalBlob){
+        mt.textContent = it.failed ? "处理失败，换一张试试" : "处理中…";
+      } else {
+        var pct = Math.max(0, Math.round((1 - finalBlob.size / it.file.size) * 100));
+        mt.innerHTML = fmtSize(it.file.size) + " → " + fmtSize(finalBlob.size) +
+          ' <span class="save">' + (useOriginal ? "已经很小，保留原图" : "省 " + pct + "%") + "</span>";
+      }
+      box.appendChild(nm); box.appendChild(mt);
+      li.appendChild(im); li.appendChild(box);
+      if (finalBlob){
+        var a = document.createElement("a");
+        a.className = "dl"; a.textContent = "下载";
+        a.href = URL.createObjectURL(finalBlob);
+        a.download = useOriginal ? it.file.name : outName(it.file.name);
+        li.appendChild(a);
+      }
+      list.appendChild(li);
+    });
+    var saved = before ? Math.max(0, Math.round((1 - after / before) * 100)) : 0;
+    totalEl.innerHTML = "共 " + items.length + " 张：" + fmtSize(before) + " → " + fmtSize(after) +
+      "，合计省 <b>" + saved + "%</b>";
+    allBtn.disabled = false;
+  }
+
+  function processAll(){
+    var id = ++runId;
+    var jobs = items.map(function(it){
+      it.failed = false;
+      return compress(it.file).then(function(r){
+        it.blob = r.blob; it.preview = r.preview;
+      }).catch(function(){ it.blob = null; it.failed = true; });
+    });
+    render();
+    Promise.all(jobs).then(function(){ if (id === runId) render(); });
+  }
+
+  function addFiles(fileList){
+    Array.prototype.forEach.call(fileList, function(f){
+      if (/^image\//.test(f.type)) items.push({ file: f, blob: null, preview: "" });
+    });
+    processAll();
+  }
+
+  fileInput.addEventListener("change", function(){ addFiles(fileInput.files); fileInput.value = ""; });
+  ["dragenter","dragover"].forEach(function(e){
+    drop.addEventListener(e, function(ev){ ev.preventDefault(); drop.classList.add("over"); });
+  });
+  ["dragleave","drop"].forEach(function(e){
+    drop.addEventListener(e, function(ev){ ev.preventDefault(); drop.classList.remove("over"); });
+  });
+  drop.addEventListener("drop", function(ev){ addFiles(ev.dataTransfer.files); });
+
+  q.addEventListener("input", function(){ qv.textContent = q.value; });
+  q.addEventListener("change", processAll);
+  fmt.addEventListener("change", processAll);
+  mw.addEventListener("change", processAll);
+
+  allBtn.addEventListener("click", function(){
+    var links = list.querySelectorAll("a.dl");
+    Array.prototype.forEach.call(links, function(a, i){
+      setTimeout(function(){ a.click(); }, i * 300);
+    });
+  });
+})();
+</script>
+</body>
+</html>
