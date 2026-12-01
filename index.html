@@ -67,6 +67,9 @@ li img{width:64px;height:64px;object-fit:cover;border-radius:8px;background:var(
 .meta{color:var(--muted);font-size:.88rem}
 .meta .save{color:var(--good);font-weight:600}
 .empty{color:var(--muted);text-align:center;padding:24px 0}
+.support{display:none;margin-top:24px;padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-radius:12px;text-align:center}
+.support p{margin:0 0 10px;color:var(--muted);font-size:.92rem}
+.support a{display:inline-block;padding:10px 18px;border-radius:8px;background:var(--accent);color:var(--accent-ink);text-decoration:none;font-weight:600}
 footer{margin-top:28px;color:var(--muted);font-size:.85rem}
 @media (max-width:480px){
   li{grid-template-columns:52px 1fr}
@@ -110,6 +113,11 @@ footer{margin-top:28px;color:var(--muted);font-size:.85rem}
   </div>
 
   <ul id="list"><li class="empty" style="display:block">选择图片后，结果会显示在这里。</li></ul>
+
+  <div class="support" id="support">
+    <p>觉得好用？欢迎请我喝杯咖啡 · Found this useful? Buy me a coffee.</p>
+    <a id="supportLink" href="#" target="_blank" rel="noopener">请我喝杯咖啡 · Buy me a coffee</a>
+  </div>
 
   <footer>修改画质或格式后，结果会自动重新计算。</footer>
 </main>
@@ -253,6 +261,13 @@ footer{margin-top:28px;color:var(--muted);font-size:.85rem}
   q.addEventListener("change", processAll);
   fmt.addEventListener("change", processAll);
   mw.addEventListener("change", processAll);
+
+  // 在引号里填入你的 PayPal.Me 或爱发电链接；留空则不显示赞助区块
+  var DONATE_URL = "";
+  if (DONATE_URL){
+    $("supportLink").href = DONATE_URL;
+    $("support").style.display = "block";
+  }
 
   allBtn.addEventListener("click", function(){
     var links = list.querySelectorAll("a.dl");
